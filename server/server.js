@@ -9,10 +9,9 @@ connectDB();
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
-<<<<<<< HEAD
 app.use('/api/listings', require('./routes/listings'));
-=======
->>>>>>> 17dfcfdd79cdb0da202c42d605142eba3d30e1cd
+app.use('/api/bookings', require('./routes/bookings'));
+app.use('/api/reviews', require('./routes/reviews'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
