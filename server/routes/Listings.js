@@ -1,5 +1,6 @@
 const express = require('express');
 const Listing = require('../models/Listing');
+const Booking = require('../models/Booking');
 const { auth, requireHost } = require('../middleware/auth');
 
 const router = express.Router();
@@ -50,8 +51,11 @@ router.post('/', auth, requireHost, async (req, res) => {
 
 // DELETE /api/listings/:id (Owner host only)
 router.delete('/:id', auth, requireHost, async (req, res) => {
-  const listing = await Listing.findOneAndDelete({ _id: req.params.id, host: req.user.id });
+  const listing = await Listing.findOne({ _id: req.params.id, host: req.user.id });
   if (!listing) return res.status(404).json({ message: 'Listing not found or unauthorized' });
+  const activeBooking = await Booking.exists({ listing: listing._id, status: { $in: ['pending', 'confirmed'] } });
+  if (activeBooking) return res.status(409).json({ message: 'This listing has active reservations. Cancel or complete them before deleting it.' });
+  await listing.deleteOne();
   res.json({ message: 'Listing deleted' });
 });
 

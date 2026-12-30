@@ -9,6 +9,7 @@ connectDB();
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/profile', require('./routes/profile'));
 app.use('/api/listings', require('./routes/listings'));
 app.use('/api/bookings', require('./routes/booking'));
 app.use('/api/reviews', require('./routes/reviews'));

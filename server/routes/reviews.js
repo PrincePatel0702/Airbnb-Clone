@@ -41,4 +41,19 @@ router.post('/', auth, async (req, res) => {
   }
 });
 
+
+// A host may respond only to a review on one of their own listings.
+router.patch('/:reviewId/response', auth, async (req, res) => {
+  try {
+    const { response } = req.body;
+    if (!response || !response.trim()) return res.status(400).json({ message: 'Response cannot be empty' });
+    const review = await Review.findById(req.params.reviewId).populate('listing', 'host');
+    if (!review) return res.status(404).json({ message: 'Review not found' });
+    if (String(review.listing.host) !== String(req.user.id)) return res.status(403).json({ message: 'Only the listing host can respond' });
+    review.hostResponse = response.trim(); review.hostRespondedAt = new Date();
+    await review.save();
+    res.json(review);
+  } catch (err) { res.status(500).json({ message: 'Unable to save host response' }); }
+});
+
 module.exports = router;
