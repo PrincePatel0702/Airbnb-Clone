@@ -21,6 +21,8 @@ export default function HostDashboard() {
   const [responses, setResponses] = useState({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
   const load = async () => {
     try {
       const [l, b] = await Promise.all([
@@ -52,6 +54,9 @@ export default function HostDashboard() {
         ...form,
         pricePerNight: Number(form.pricePerNight),
         images: form.images ? [form.images] : [],
+        propertyType: form.category === "Villa" ? "Villa" : "Home",
+        maxGuests: Number(form.maxGuests || 2),
+        amenities: form.amenities ? form.amenities.split(",").map((x) => x.trim()).filter(Boolean) : [],
       });
       setForm({
         title: "",
@@ -66,6 +71,20 @@ export default function HostDashboard() {
     } catch (e) {
       setError(e.response?.data?.message || "Could not publish listing");
     }
+  };
+  const handleEditSave = async (e) => {
+    e.preventDefault();
+    setSaving(true); setError("");
+    try {
+      await api.patch(`/listings/${editing._id}`, {
+        title: editing.title, location: editing.location, description: editing.description,
+        pricePerNight: Number(editing.pricePerNight), maxGuests: Number(editing.maxGuests),
+        propertyType: editing.propertyType || "Home", category: editing.category || "Stay",
+        images: editing.image ? [editing.image] : editing.images || []
+      });
+      setEditing(null); setNotice("Listing updated successfully."); await load();
+    } catch (e) { setError(e.response?.data?.message || "Could not update listing"); }
+    finally { setSaving(false); }
   };
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this listing?")) return;
@@ -154,12 +173,10 @@ export default function HostDashboard() {
                   {item.location} · ₹{item.pricePerNight}/night
                 </p>
               </div>
-              <button
-                className="btn-danger"
-                onClick={() => handleDelete(item._id)}
-              >
-                Delete
-              </button>
+              <div className="host-listing-actions">
+                <button className="btn-outline btn-small" onClick={() => setEditing({ ...item, image: item.images?.[0] || "" })}>Edit</button>
+                <button className="btn-danger" onClick={() => handleDelete(item._id)}>Delete</button>
+              </div>
             </article>
           ))}
           {!listings.length && (
@@ -167,6 +184,7 @@ export default function HostDashboard() {
           )}
         </div>
       </section>
+      {editing && <div className="edit-listing-overlay" role="dialog" aria-modal="true" aria-label="Edit listing"><form className="edit-listing-modal" onSubmit={handleEditSave}><div className="section-heading"><h2>Edit property</h2><button type="button" className="text-button" onClick={() => setEditing(null)}>Close ✕</button></div><div className="form-two"><div className="field"><label>Title</label><input value={editing.title || ""} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required /></div><div className="field"><label>Location</label><input value={editing.location || ""} onChange={(e) => setEditing({ ...editing, location: e.target.value })} required /></div><div className="field"><label>Price per night (₹)</label><input type="number" min="1" value={editing.pricePerNight || ""} onChange={(e) => setEditing({ ...editing, pricePerNight: e.target.value })} required /></div><div className="field"><label>Maximum guests</label><input type="number" min="1" value={editing.maxGuests || 1} onChange={(e) => setEditing({ ...editing, maxGuests: e.target.value })} required /></div></div><div className="field"><label>Property image URL</label><input type="url" value={editing.image || ""} onChange={(e) => setEditing({ ...editing, image: e.target.value })} /></div><div className="field"><label>Description</label><textarea rows="4" value={editing.description || ""} onChange={(e) => setEditing({ ...editing, description: e.target.value })} required /></div><button className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button></form></div>}
       <section className="dashboard-section">
         <div className="section-heading">
           <h2>Guest reservations</h2>
@@ -334,6 +352,7 @@ export default function HostDashboard() {
               />
             </div>
           </div>
+          <div className="form-two"><div className="field"><label>Maximum guests</label><input type="number" min="1" value={form.maxGuests || 2} onChange={(e) => setForm({ ...form, maxGuests: e.target.value })} /></div><div className="field"><label>Amenities (comma separated)</label><input placeholder="Wi-Fi, Pool, Kitchen" value={form.amenities || ""} onChange={(e) => setForm({ ...form, amenities: e.target.value })} /></div></div>
           <div className="field">
             <label>Image URL</label>
             <input

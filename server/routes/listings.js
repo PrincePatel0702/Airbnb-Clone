@@ -5,17 +5,37 @@ const { auth, requireHost } = require('../middleware/auth');
 
 const router = express.Router();
 
-// GET /api/listings?location=&maxPrice=&guests=&category=
+// GET /api/listings supports keyword, price, guest, category, type, amenities and sorting filters.
 router.get('/', async (req, res) => {
   try {
-    const { location, maxPrice, guests, category } = req.query;
+    const { location, q, minPrice, maxPrice, guests, category, propertyType, amenities, sort = 'recommended' } = req.query;
     const filter = {};
-    if (location) filter.location = { $regex: location, $options: 'i' };
-    if (maxPrice) filter.pricePerNight = { $lte: Number(maxPrice) };
+    const searchText = String(q || location || '').trim();
+    if (searchText) {
+      const escaped = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { location: { $regex: escaped, $options: 'i' } },
+        { title: { $regex: escaped, $options: 'i' } },
+        { description: { $regex: escaped, $options: 'i' } }
+      ];
+    }
+    const priceFilter = {};
+    if (minPrice !== undefined && minPrice !== '') priceFilter.$gte = Math.max(0, Number(minPrice));
+    if (maxPrice !== undefined && maxPrice !== '') priceFilter.$lte = Number(maxPrice);
+    if (Object.keys(priceFilter).length) filter.pricePerNight = priceFilter;
     if (guests) filter.maxGuests = { $gte: Number(guests) };
-    if (category && category !== 'All') filter.category = category;
-
-    const listings = await Listing.find(filter).populate('host', 'name').sort({ createdAt: -1 });
+    if (['Villa', 'Beach', 'Mountain', 'City', 'Stay'].includes(category)) filter.category = category;
+    if (propertyType && propertyType !== 'Any') filter.propertyType = propertyType;
+    if (amenities) {
+      const requestedAmenities = String(amenities).split(',').map((x) => x.trim()).filter(Boolean);
+      if (requestedAmenities.length) filter.amenities = { $all: requestedAmenities };
+    }
+    let query = Listing.find(filter).populate('host', 'name');
+    if (sort === 'price-low') query = query.sort({ pricePerNight: 1 });
+    else if (sort === 'price-high') query = query.sort({ pricePerNight: -1 });
+    else if (sort === 'rating') query = query.sort({ averageRating: -1, reviewCount: -1 });
+    else query = query.sort({ createdAt: -1 });
+    const listings = await query.limit(100);
     res.json(listings);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -44,6 +64,26 @@ router.post('/', auth, requireHost, async (req, res) => {
   try {
     const listing = await Listing.create({ ...req.body, host: req.user.id });
     res.status(201).json(listing);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// PATCH /api/listings/:id (Owner host only)
+router.patch('/:id', auth, requireHost, async (req, res) => {
+  try {
+    const allowed = ['title', 'description', 'location', 'category', 'propertyType', 'pricePerNight', 'maxGuests', 'bedrooms', 'beds', 'bathrooms', 'amenities', 'images'];
+    const updates = {};
+    for (const key of allowed) if (req.body[key] !== undefined) updates[key] = req.body[key];
+    if (updates.pricePerNight !== undefined) updates.pricePerNight = Number(updates.pricePerNight);
+    if (updates.maxGuests !== undefined) updates.maxGuests = Number(updates.maxGuests);
+    const listing = await Listing.findOneAndUpdate(
+      { _id: req.params.id, host: req.user.id },
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+    if (!listing) return res.status(404).json({ message: 'Listing not found or unauthorized' });
+    res.json(listing);
   } catch (err) {
     res.status(400).json({ message: err.message });
   }

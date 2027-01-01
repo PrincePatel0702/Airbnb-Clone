@@ -1,32 +1,44 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import api from '../api/axios';
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import api from "../api/axios";
 
 export default function Auth({ onAuth }) {
-  const [isLogin, setIsLogin] = useState(true);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'guest' });
-  const [error, setError] = useState('');
+  const location = useLocation();
   const navigate = useNavigate();
+  const [isLogin, setIsLogin] = useState(location.state?.mode !== "register");
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: location.state?.role || "guest" });
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setError("");
+    setSubmitting(true);
     try {
-      const endpoint = isLogin ? '/auth/login' : '/auth/register';
-      const { data } = await api.post(endpoint, form);
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      const endpoint = isLogin ? "/auth/login" : "/auth/register";
+      const payload = isLogin
+        ? { email: form.email.trim(), password: form.password }
+        : { ...form, name: form.name.trim(), email: form.email.trim() };
+      const { data } = await api.post(endpoint, payload);
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
       onAuth(data.user);
-      navigate('/');
+      const requestedPath = location.state?.from;
+      const safeRequestedPath = requestedPath === "/host" && data.user.role !== "host"
+        ? "/"
+        : requestedPath;
+      navigate(safeRequestedPath || (data.user.role === "host" ? "/host" : "/"), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Authentication failed');
+      setError(err.response?.data?.message || "Authentication failed. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="container">
       <form className="form-card" onSubmit={handleSubmit}>
-        <h2 style={{ marginBottom: '1rem' }}>{isLogin ? 'Sign In' : 'Create Account'}</h2>
+        <h2 style={{ marginBottom: "1rem" }}>{isLogin ? "Sign In" : "Create Account"}</h2>
         {!isLogin && (
           <>
             <div className="field">
@@ -44,18 +56,18 @@ export default function Auth({ onAuth }) {
         )}
         <div className="field">
           <label>Email</label>
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </div>
         <div className="field">
           <label>Password</label>
-          <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+          <input type="password" autoComplete={isLogin ? "current-password" : "new-password"} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
         </div>
-        <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-          {isLogin ? 'Login' : 'Register'}
+        <button type="submit" className="btn-primary" style={{ width: "100%" }} disabled={submitting}>
+          {submitting ? "Please wait…" : isLogin ? "Login" : "Register"}
         </button>
-        {error && <p className="error">{error}</p>}
-        <p style={{ marginTop: '1rem', fontSize: '0.88rem', cursor: 'pointer', color: '#ff385c' }} onClick={() => setIsLogin(!isLogin)}>
-          {isLogin ? 'Need an account? Register' : 'Already have an account? Sign In'}
+        {error && <p className="error" role="alert">{error}</p>}
+        <p style={{ marginTop: "1rem", fontSize: "0.88rem", cursor: "pointer", color: "#ff385c" }} onClick={() => { setIsLogin((value) => !value); setError(""); }}>
+          {isLogin ? "Need an account? Register" : "Already have an account? Sign In"}
         </p>
       </form>
     </div>
